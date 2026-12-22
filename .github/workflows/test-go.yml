@@ -81,7 +81,9 @@ jobs:
           COVERAGE_PROFILE: ${{ steps.coverage_report.outputs.coverage-profile }}
         run: |
           set -o pipefail
-          go run . -coverprofile "$COVERAGE_PROFILE" -outdir /dev/null | tee "$COVERAGE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
+          go run github.com/jbunds/coverage@v1 \
+            -coverprofile "$COVERAGE_PROFILE" \
+            -outdir /dev/null | tee "$COVERAGE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
       - name: comment on PR
         if:   always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository # handle forks
         env:
