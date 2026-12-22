@@ -7,13 +7,20 @@ on:
     branches: [main]
     paths:
       - '**/*.go'
-      - '**/go.mod'
-      - '**/go.sum'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/pages.yml'
+
+concurrency:
+  group:              ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
 
 jobs:
   deploy-coverage-report:
-    uses: jbunds/coverage/.github/workflows/pages.yml@v1
-    permissions:      # required permissions for the GITHUB_TOKEN to deploy to GitHub Pages
-      contents: write # allows pushing git notes (i.e. `git push origin refs/notes/gocoverage`)
-      pages:    write # allows the workflow to manage the lifecycle of GitHub Pages
-      id-token: write # required by actions/deploy-pages
+    uses:        jbunds/coverage/.github/workflows/pages.yml@v1
+    permissions: # required permissions for the GITHUB_TOKEN to deploy to GitHub Pages
+      contents: read
+      pages:    write
+      id-token: write
