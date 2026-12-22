@@ -1,50 +1,116 @@
-# https://docs.github.com/actions/automating-builds-and-tests/building-and-testing-go
-
-name: Go test
+name: Go test # https://docs.github.com/actions/automating-builds-and-tests/building-and-testing-go
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '**/*.go'
+  workflow_dispatch:
   pull_request:
-    branches: [ main ]
-    paths:
+    branches: [main]
+    paths:    &go_paths
       - '**/*.go'
-  workflow_dispatch: # allows this workflow to be manually triggered from the UI
+      - '**/go.mod'
+      - '**/go.sum'
+      - '.github/workflows/test-go.yml'
+  push:
+    branches: [main]
+    paths:    *go_paths
 
-permissions:      # https://docs.github.com/actions/reference/workflows-and-actions/workflow-syntax#permissions
-  contents: write # https://docs.github.com/rest/authentication/permissions-required-for-github-apps?apiVersion=2026-03-10#repository-permissions-for-contents
+concurrency:
+  group:              ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  actions:  read
+  contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest # https://docs.github.com/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for--private-repositories
+  vulncheck:
+    runs-on:         ubuntu-latest
+    timeout-minutes: 2
     steps:
-
-    - uses: actions/checkout@v7 # http://github.com/actions/checkout
-      with:
-        fetch-depth: 10         # https://github.com/gwatts/go-coverage-action#example-workflow
-
-    - uses: actions/setup-go@v7 # http://github.com/actions/setup-go
-      with:
-        go-version-file: go.mod # https://github.com/actions/setup-go/blob/main/docs/advanced-usage.md#using-the-go-version-file-input
-
-    - name: test                # https://pkg.go.dev/cmd/go#hdr-Testing_functions
-      id:   test
-      run:  go test -race -count=100 -gcflags=-d=checkptr ./...
-
-    - name: coverage report
-      id:   coverage_report
-      uses: jbunds/coverage@v1
-      with:
-        coverage-threshold: 50 # https://github.com/gwatts/go-coverage-action#usage
-
-    - name: update coverage badge # https://github.com/schneegans/dynamic-badges-action#%EF%B8%8F-configuration
-      uses: schneegans/dynamic-badges-action@v1.9.0
-      with:
-        auth:     ${{ secrets.GIST_SECRET }}
-        gistID:   75dfc308f6a4adc36db4340cc020c713
-        filename: coverage.json
-        label:    coverage
-        message:  ${{ fromJson(steps.coverage_report.outputs.all).coverage-pct-1dp }}%
-        color:    ${{ fromJson(steps.coverage_report.outputs.all).meets-threshold == 'true' && 'green' || 'red' }}
+      - uses: golang/govulncheck-action@v1
+        with:
+          go-version-file:  go.mod
+          go-version-input: '' # go.dev/issue/70036
+  test:
+    runs-on:         ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      COVERAGE_SUMMARY_FILE: coverage-summary.md
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: coverage report
+        id:   coverage_report
+        uses: jbunds/coverage@v1
+        with:
+          test-args:          -race -count=100 -gcflags=-d=checkptr
+          coverage-threshold: 50
+      - name:              download baseline coverage
+        continue-on-error: true # continue if a prior coverage artifact failed to be downloaded
+        env:
+          GH_TOKEN:          ${{ github.token }}
+          COVERAGE_BASELINE: ${{ steps.coverage_report.outputs.coverage-profile }}
+        run: |
+          BRANCH="$GITHUB_BASE_REF"
+          [ -z "$BRANCH" ] && BRANCH="${GITHUB_REF_NAME}"
+          WORKFLOW_PATH="${GITHUB_WORKFLOW_REF%@*}"
+          WORKFLOW_REL_PATH="${WORKFLOW_PATH#"$GITHUB_REPOSITORY"/}"
+          # shellcheck disable=SC2046
+          read -r RUN_ID BASELINE_SHA <<< $(gh run list \
+            --workflow="$WORKFLOW_REL_PATH" \
+            --branch="$BRANCH" \
+            --status=success \
+            --limit=1 \
+            --json databaseId,headSha \
+            --jq '.[0] | "\(.databaseId) \(.headSha)" // empty')
+          if [ -n "$RUN_ID" ]; then
+            mkdir -p baseline
+            gh run download "$RUN_ID" --name code-coverage --dir baseline
+            {
+              echo "COVERAGE_BASELINE=baseline/$COVERAGE_BASELINE"
+              echo "COVERAGE_BASELINE_SHASUM=$BASELINE_SHA"
+              echo "COVERAGE_BASELINE_BRANCH=$BRANCH"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: coverage summary
+        if:   always()
+        env:
+          COVERAGE_PROFILE: ${{ steps.coverage_report.outputs.coverage-profile }}
+        run: |
+          set -o pipefail
+          go run . -coverprofile "$COVERAGE_PROFILE" -outdir /dev/null | tee "$COVERAGE_SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
+      - name: comment on PR
+        if:   always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository # handle forks
+        env:
+          GH_TOKEN: ${{ github.token                     }}
+          PR:       ${{ github.event.pull_request.number }}
+        run: | # handle forks
+          [ -s "$COVERAGE_SUMMARY_FILE" ] || exit 0
+          MARKER='<!-- coverage-delta -->'
+          # shellcheck disable=SC2016
+          EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --arg marker "$MARKER" \
+            --jq '.[] | select(.body | contains($marker)) | .id' | head -1)
+          BODY=$(printf '%s\n\n%s' "$MARKER" "$(cat "$COVERAGE_SUMMARY_FILE")")
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING" -f body="$BODY"
+          else
+            gh pr comment "$PR" --body "$BODY"
+          fi
+      - name: update coverage badge
+        if:   always() && github.event_name == 'push' && (github.base_ref || github.ref_name) == 'main'
+        env:
+          GH_TOKEN:         ${{ secrets.GIST_SECRET                            }}
+          COVERAGE_PERCENT: ${{ steps.coverage_report.outputs.coverage-percent }}
+          OUTCOME:          ${{ steps.coverage_report.outcome                  }}
+        run: | # skip when GIST_SECRET is unavailable (e.g., forks)
+          [ -n "$GH_TOKEN" ] && [ -n "$COVERAGE_PERCENT" ] || exit 0
+          jq -n \
+            --arg message "${COVERAGE_PERCENT}%" \
+            --arg color   "$([ "$OUTCOME" = success ] && echo green || echo red)" \
+            '{schemaVersion: 1, label: "coverage", message: $message, color: $color}' \
+            > coverage.json
+          gh gist edit 75dfc308f6a4adc36db4340cc020c713 --filename coverage.json coverage.json

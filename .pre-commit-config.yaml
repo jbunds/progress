@@ -13,7 +13,7 @@ repos:
         entry:    arbitre
         language: system
         types:    [yaml]
-        exclude:  ^\.(?:pre-commit-config|golangci)\.ya?ml$
+        exclude:  ^\.(?:pre-commit-config|golangci|github/arbitre)\.ya?ml$
   - repo: https://github.com/golangci/golangci-lint # https://github.com/golangci/golangci-lint/blob/main/.pre-commit-hooks.yaml
     rev:  v2.16.0
     hooks:
