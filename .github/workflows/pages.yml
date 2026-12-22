@@ -1,14 +1,14 @@
 name: deploy coverage report to Pages
 on:
+  workflow_dispatch:
+  release:
+    types: [published]
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
       - '**/*.go'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - '**/*.go'
-  workflow_dispatch: # allows this workflow to be manually triggered from the UI
+      - '**/go.mod'
+      - '**/go.sum'
 
 jobs:
   deploy-coverage-report:
