@@ -10,7 +10,7 @@ updates:
       go-dependencies:
         patterns:
           - '*'
-  - package-ecosystem: 'github-actions' # https://docs.github.com/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/keeping-your-actions-up-to-date-with-d>
+  - package-ecosystem: 'github-actions' # https://docs.github.com/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/keeping-your-actions-up-to-date-with-dependabot
     directory: '/'                      # https://docs.github.com/code-security/reference/supply-chain-security/dependabot-options-reference#directories-or-directory--
     schedule:
       interval: 'weekly'
