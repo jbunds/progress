@@ -6,8 +6,8 @@ on:
     branches: [main]
     paths:    &go_paths
       - '**/*.go'
-      - '**/go.mod'
-      - '**/go.sum'
+      - 'go.mod'
+      - 'go.sum'
       - '.github/workflows/test-go.yml'
   push:
     branches: [main]
