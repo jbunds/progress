@@ -1,0 +1,27 @@
+name: arbitre
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:    &actions_and_workflows_files
+      - '.github/arbitre.yml'
+      - '.github/workflows/*.yml'
+  push:
+    branches: [main]
+    paths:    *actions_and_workflows_files
+
+concurrency:
+  group:              ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  arbitre:
+    runs-on:         ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/arbitre@v3.1.0
