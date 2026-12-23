@@ -24,6 +24,7 @@ type statusTracker interface {
 	load() string         // returns the current status string
 	layout() layout       // returns the UI layout configuration and metadata for a tracker
 	setLayout(*layout)    // sets the UI layout configuration and metadata for a tracker (in prepareTerminal())
+	addTotal(uint64)      // increases the total work budget when new tasks are discovered
 }
 
 func getTracker(strat Strategy, totalUnits uint64) statusTracker {
@@ -34,8 +35,12 @@ func getTracker(strat Strategy, totalUnits uint64) statusTracker {
 	case Percent: tracker = &percentTracker{}
 	case Fraction:
 		switch totalUnits {
-		case 0:  tracker = &standardTracker{} // silently fall back to a sensible progress tracking strategy
-		default: tracker = &fractionTracker{ initialTotal: totalUnits }
+		case 0:
+			tracker = &standardTracker{} // silently fall back to a sensible progress tracking strategy
+		default:
+			ft := &fractionTracker{}
+			ft.total.Store(totalUnits)
+			tracker = ft
 		}
 	default: tracker = &standardTracker{}
 	}

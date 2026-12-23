@@ -128,9 +128,7 @@ func (p *Progress) InitialBudget() float64 { return float64(scale) }
 // AddTotal dynamically increases the total work budget as new tasks are discovered.
 // It is concurrency-safe and ensures the total budget never exceeds scale.
 func (p *Progress) AddTotal(n uint64) {
-	if ft, ok := p.tracker.(interface{ addTotal(uint64) }); ok { // handle fractionTracker case
-		ft.addTotal(n) // TODO(jeff): clean this up with more a transparent polymorphic implementation
-	}
+	p.tracker.addTotal(n)
 	for {
 		oldTotal := p.total.Load()
 		newTotal := min(oldTotal + n, scale) // fall back to scale if total exceeds max precision

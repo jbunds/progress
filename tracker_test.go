@@ -14,11 +14,11 @@ func TestGetTracker(t *testing.T) {
 		total uint64
 		want  statusTracker
 	}{
-		{ "standard", Standard, 0, &standardTracker{}                  },
-		{ "unique",   Unique,   0, &uniqueTracker{}                    },
-		{ "percent",  Percent,  0, &percentTracker{}                   },
-		{ "fraction", Fraction, 0, &standardTracker{}                  },
-		{ "fraction", Fraction, 3, &fractionTracker{ initialTotal: 3 } },
+		{ "standard", Standard, 0, &standardTracker{} },
+		{ "unique",   Unique,   0, &uniqueTracker{}   },
+		{ "percent",  Percent,  0, &percentTracker{}  },
+		{ "fraction", Fraction, 0, &standardTracker{} },
+		{ "fraction", Fraction, 3, func() *fractionTracker { ft := &fractionTracker{}; ft.total.Store(3); return ft }() },
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

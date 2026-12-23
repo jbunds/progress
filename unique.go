@@ -25,6 +25,7 @@ func (u *uniqueTracker) load() string {
 
 func (u *uniqueTracker) layout() layout       { return u.lo }
 func (u *uniqueTracker) setLayout(lo *layout) { u.lo = *lo  }
+func (u *uniqueTracker) addTotal(_ uint64)    {             }
 
 func (u *uniqueTracker) Equal(other *uniqueTracker) bool { // work around cmp's draconian strictures
 	if u == nil || other == nil { return u == other }

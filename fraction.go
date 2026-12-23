@@ -8,16 +8,14 @@ import (
 
 // tracker for cases where status strings are a proper fraction of the completed versus total work.
 type fractionTracker struct {
-	lo           layout
-	initialTotal uint64        // TODO(jeff): this is ugly... find a cleaner way to do this
-	status       atomic.Uint64 // numerator
-	total        atomic.Uint64 // denominator
-	buf          []byte        // pre-allocated buffer for building strings
+	lo     layout
+	status atomic.Uint64 // numerator
+	total  atomic.Uint64 // denominator
+	buf    []byte        // pre-allocated buffer for building strings
 }
 
 func (f *fractionTracker) init() {
-	f.lo = defaultLayout()
-	f.total.Store(f.initialTotal)
+	f.lo  = defaultLayout()
 	f.buf = make([]byte, 0, f.lo.bufCap(minWidth))
 }
 
@@ -34,8 +32,12 @@ func (f *fractionTracker) load() string {
 }
 
 func (f *fractionTracker) addTotal(n uint64) {
-	newTotal := min(f.total.Load() + n, scale)
-	f.total.Store(newTotal)
+	var newTotal uint64
+	for {
+		oldTotal := f.total.Load()
+		newTotal  = min(oldTotal + n, scale)
+		if f.total.CompareAndSwap(oldTotal, newTotal) { break }
+	}
 	f.lo.finalStatus = strconv.FormatUint(newTotal, 10) + "/" + strconv.FormatUint(newTotal, 10)
 }
 
