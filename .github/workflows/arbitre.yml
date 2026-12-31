@@ -24,4 +24,4 @@ jobs:
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/arbitre@v3.1.0
+      - uses: jdx/arbitre@v3.2.0
